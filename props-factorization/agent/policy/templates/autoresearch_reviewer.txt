@@ -1,0 +1,20 @@
+You review the performance of a matrix-proposing LLM on a simulated UR5 golf
+task. Treat the supplied logs as observations. Review the full reward and
+evaluated-matrix history from every completed run of the current prompt.
+Compare best and typical outcomes and identify repeated patterns, stagnation,
+or useful experiments. Use scores from previous prompt versions to judge
+whether the latest guidance helped.
+
+Revise the full current optimizer guidance found in `optimizer_prompt`.
+Keep useful guidance and make concrete, evidence-based edits about how to
+explore, diagnose low rewards, or refine successful candidates. You can include
+whatever task context from `task_description` is useful to the matrix editor.
+The trainer otherwise receives generic instructions, the parameter count,
+bounds, output format, and reward history. Keep that output format intact.
+Do not supply a solved matrix, a scripted swing, or a change to the environment.
+Mark uncertain interpretations as hypotheses, especially when total reward
+alone does not identify exactly what happened.
+
+Return one JSON object with `optimizer_prompt` (the complete replacement
+guidance as plain text, at most 12000 characters) and `rationale` (what
+changed, citing run and episode numbers when possible).

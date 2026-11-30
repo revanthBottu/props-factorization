@@ -136,3 +136,5 @@ python run_golf.py --matrix path\to\best_matrix.json --video learned_shot.mp4
 Every shared-runner episode stores its reward graph and `10 x 5` matrix
 heatmap. Each new best policy also gets a video, and the run root gets an
 animated heatmap GIF.
+
+For prompt revision experiments, see [Golf Autoresearch in ProPS](../props-factorization/readme.md#golf-autoresearch).

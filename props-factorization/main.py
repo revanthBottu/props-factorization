@@ -1,9 +1,5 @@
 import yaml
 import argparse
-from runner import llm_num_optim_runner, llm_num_optim_semantics_runner
-# import gym_maze
-# import gym_navigation
-from envs import nim, pong
 
 
 def main():
@@ -16,8 +12,20 @@ def main():
     )
     args = parser.parse_args()
 
-    with open(args.config, "r") as f:
+    with open(args.config, "r", encoding="utf-8") as f:
         config = yaml.safe_load(f)
+
+    if config["task"] == "golf_autoresearch":
+        from runner.autoresearch_runner import run_from_config
+
+        try:
+            run_from_config(config)
+        except ValueError as exc:
+            parser.error(str(exc))
+        return
+
+    from runner import llm_num_optim_runner, llm_num_optim_semantics_runner
+    from envs import nim, pong  # Register the built-in games for the training runners.
 
     print(
         "[DEBUG main] config loaded: "

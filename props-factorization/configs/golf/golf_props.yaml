@@ -23,25 +23,6 @@ parameter_decimals: 3
 matrix_row_labels:
   ["0-1 s", "1-2 s", "2-3 s", "3-4 s", "4-5 s", "5-6 s", "6-7 s", "7-8 s", "8-9 s", "9-10 s"]
 matrix_column_labels: ["joint1", "joint2", "joint3", "joint4", "joint5"]
-task_context: >-
-  This is a 10-by-5 open-loop schedule for a deterministic robot golf shot.
-  Rows 0-9 are consecutive one-second intervals of the ten-second episode.
-  Columns are relative rotations in radians for UR5 joints 1 through 5. Joint0,
-  the base, is fixed facing the ball and has no column. Every cell is limited
-  to +/-0.75 rad. The environment ramps position targets at a fixed 0.75 rad/s;
-  velocity, torque, and servo gains are not LLM parameters. The policy receives
-  only the active time row: no joint states, ball position, club-to-ball vector,
-  camera state, target pose, inverse kinematics, selected swing joint, or
-  trajectory. Contact, ball launch speed, launch
-  direction, central impact, resting cup distance, and sinking determine shot
-  reward. A capped eight-point signal tracks normalized best club-head
-  approach. Abrupt row changes and unnecessary movement subtract reward. Every robot
-  or club collision other than club-head/ball contact is a serious safety
-  failure: each new geometry pair costs 20 points, sustained contact costs 50
-  points per second, and the total collision penalty is capped at 250. Rollout
-  diagnostics identify the colliding geometry pairs. The zero warmup schedule
-  holds the folded reset pose. Discover positioning and swing by changing the
-  complete matrix. Return the complete matrix, not factors.
 use_factorized_policy: false
 seed: 42
 # Zero relative rotations hold the reset pose; this is not a golf solution.

@@ -1,0 +1,21 @@
+task: golf_autoresearch
+trainer_config: configs/golf/golf_props.yaml
+episodes_per_run: 150
+runs_per_prompt: 1  # Use 1 or 2 independent runs before each review.
+prompt_revisions: 3  # Three revisions plus the initial prompt.
+logdir: logs/autoresearch_log
+# Only the reviewer receives this description directly.
+task_description: >-
+  The policy is a 10-by-5 open-loop schedule for a deterministic robot golf shot.
+  Rows 0-9 are consecutive one-second intervals of the ten-second episode.
+  Columns are relative rotations in radians for UR5 joints 1 through 5. Joint0,
+  the base, is fixed facing the ball and has no column. Every cell is limited
+  to +/-0.75 rad. The environment ramps position targets at a fixed 0.75 rad/s.
+  The policy receives only the active time row. The zero warmup schedule holds
+  the folded reset pose, and the learner must discover how to position the club
+  and swing by editing the full matrix. Contact, launch speed and direction,
+  central impact, resting cup distance, and sinking determine shot reward.
+  A capped eight-point signal tracks normalized best club-head approach.
+  Abrupt row changes and unnecessary movement subtract reward. Each new
+  unwanted robot or club collision pair costs 20 points, sustained contact
+  costs 50 points per second, and the total collision penalty is capped at 250.

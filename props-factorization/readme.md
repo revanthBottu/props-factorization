@@ -71,6 +71,49 @@ Examples:
 - `python main.py --config configs/cartpole/cartpole_lu_ollama_phi3_test.yaml`
 - `python main.py --config configs/cartpole/cartpole_lu_ollama_deepseek15b_test.yaml`
 
+### Golf Autoresearch
+
+Add the reviewer's credentials to `props-factorization/.env` or set them in
+your shell.
+
+```dotenv
+AUTORESEARCH_API_KEY=your-reviewer-key
+AUTORESEARCH_MODEL=your-reviewer-model
+```
+
+Set `AUTORESEARCH_BASE_URL` to use a different OpenAI-compatible endpoint. The
+default is `https://api.openai.com/v1`. Autoresearch loads `simulationsetup/.env`
+as a fallback for existing credentials, including the trainer's `OPENAI_API_KEY`.
+
+From `props-factorization` with the project venv active, run:
+
+```powershell
+python main.py --config configs/golf/golf_autoresearch.yaml
+```
+
+`golf_autoresearch.yaml` points to the trainer YAML with `trainer_config`. It
+defaults to 150 episodes per run, one run per prompt, and three revisions.
+Set `runs_per_prompt: 2` to have the reviewer compare two complete runs
+before each revision. Each prompt uses the same seed set and a fresh warmup.
+
+Only the reviewer directly receives `task_description` from the Autoresearch
+YAML. It also sees the rendered training prompt, evaluated matrices, and
+reward history. ProPS starts with its generic prompt and gets any golf
+details the reviewer chooses to add in a later revision.
+
+Each session creates a numbered folder under `logs`, such as
+`logs/autoresearch_log_1`. It contains `init_prompt`, `prompt_1`, and each
+later version. A single run writes its episode folders directly under the
+prompt version. Two runs use `run_1` and `run_2` subfolders. `manifest.json`
+compares scores, `optimizer_prompt.txt` stores the editable guidance, and
+`review_input.json` and `review.json` record the evidence and revision.
+The standard episode logs, reward graphs, heatmaps, and best videos are still
+produced by the regular ProPS trainer.
+
+The experiment loop is in `runner/autoresearch_runner.py`. Configuration
+loading is in `runner/autoresearch_config.py`, the reviewer client and its
+prompt are under `agent`, and the log reader is in `utils/autoresearch_logs.py`.
+
 ### Decomposition Config (Factorized Policy)
 
 For factorized linear policies, you can now choose decomposition mode directly in YAML:

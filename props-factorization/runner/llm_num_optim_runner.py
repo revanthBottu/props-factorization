@@ -73,6 +73,7 @@ def run_training_loop(
     task_context="",
     matrix_row_labels=None,
     matrix_column_labels=None,
+    optimizer_prompt=None,
 ):
     assert task in ["cont_space_llm_num_optim", "cont_space_llm_num_optim_rndm_proj", "dist_state_llm_num_optim"]
 
@@ -87,6 +88,7 @@ def run_training_loop(
         parameter_max=parameter_max,
         parameter_decimals=parameter_decimals,
         task_context=task_context,
+        optimizer_prompt=optimizer_prompt,
     )
     llm_si_template = jinja2_env.get_template(llm_si_template_name)
     llm_output_conversion_template = jinja2_env.get_template(

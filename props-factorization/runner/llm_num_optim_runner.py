@@ -71,6 +71,8 @@ def run_training_loop(
     parameter_max=6.0,
     parameter_decimals=1,
     task_context="",
+    matrix_row_labels=None,
+    matrix_column_labels=None,
 ):
     assert task in ["cont_space_llm_num_optim", "cont_space_llm_num_optim_rndm_proj", "dist_state_llm_num_optim"]
 
@@ -153,6 +155,8 @@ def run_training_loop(
                 elite_buffer_size=elite_buffer_size,
                 reward_clip_floor=reward_clip_floor,
                 seed=seed,
+                matrix_row_labels=matrix_row_labels,
+                matrix_column_labels=matrix_column_labels,
             )
         elif task == "cont_space_llm_num_optim_rndm_proj":
             agent = LLMNumOptimRndmPrjAgent(

@@ -16,68 +16,55 @@ MuJoCo dimensions are in metres.
 | Ball | 42.67 mm diameter, 45.93 g |
 | Ball to cup center | 104.5 cm along the +X target line |
 
-The connector flange is rigidly attached to the final wrist. The original EE
-frame is retained, so the connector nub, PVC shaft, and outward axis of
-`link6` are collinear. The PVC begins 35 mm beyond the flange and overlaps the
-last 25 mm of the connector nub.
-
-The shaft does not enter the center of the club head. Its center is 51.5 mm
-from the head center along the long axis, placing it at the heel with a 12 mm
-inset from the end. The shaft terminates at the top of the heel just like a
-real club rather than passing through the sweet spot.
+The connector flange is rigidly attached to the final wrist. Its nub, the PVC
+shaft, and the outward axis of `link6` are collinear. The shaft attaches at the
+heel of the club head rather than its center, matching a real golf club.
 
 ## Task setup
 
-All six UR5 joints are free and directly torque controlled. Every episode
-uses one deterministic `universal` keyframe:
+Joint0, the base rotation, is locked at zero so the robot remains facing the
+ball. Joints 1-5 are driven by MuJoCo position actuators. Each episode resets
+to the same folded pose shown in the task sketch:
 
 ```text
-joint angles: [0, 0, 0, 0, 0, 0] rad
+[joint0, joint1, joint2, joint3, joint4, joint5]
+[0.0,   -0.90,  0.70-pi, pi/2,  pi/2,   0.0] rad
 ```
 
-This is only a repeatable neutral reset. There is no address keyframe,
-inverse-kinematic pose, designated swing joint, timed pulse, follow-through
-hold, or valid-pose gate. Any physical club-head contact with the ball counts
-as a hit. ProPS must learn how to position the complete arm, orient the face,
-and generate a swing.
+The lower arm initially leans away from the ball and the second arm returns
+horizontally toward it, forming the requested sideways V.
 
-The robot is placed beside the ball at `(0.0, -0.55)` without solving its
-joints toward the ball. The environment exposes joint state and club-to-ball
-state but does not expose a target robot configuration.
+There is no address pose, inverse kinematics, designated swing joint, scripted
+trajectory, or target-joint calculation. ProPS must learn how to position all
+five movable joints, orient the club, and swing from reward.
 
 ## Matrix controller
 
-Regular ProPS directly edits one unfactorized `26 x 6` matrix:
+Regular ProPS edits one unfactorized `10 x 5` matrix. Factorization is disabled.
+
+| Matrix axis | Meaning |
+| --- | --- |
+| Rows 0-9 | Consecutive one-second intervals: 0-1 s through 9-10 s |
+| Columns 0-4 | Relative rotations for robot joints 1-5 |
+| Cell value | Signed angle to rotate from that joint's position when the row starts, in radians |
+
+Each cell is clipped to `[-0.75, +0.75]` rad. The environment ramps the
+position command toward that row's target at a fixed `0.75 rad/s`, then holds
+it until the next row. A positive or negative cell chooses direction; its
+magnitude determines how long the joint moves within that one-second interval.
+The LLM cannot edit velocity, torque, position-servo gains, or the base joint.
+
+The ten-element Gymnasium observation is only a one-hot clock row:
 
 ```text
-action[1 x 6] = features[1 x 26] @ W[26 x 6]
+relative_angles[1 x 5] = one_hot_time[1 x 10] @ W[10 x 5]
 ```
 
-Columns 0-5 are torques for joints 0-5. Joints 0-2 are clipped to +/-150 Nm;
-joints 3-5 are clipped to +/-28 Nm.
-
-| Rows | Controller features |
-| --- | --- |
-| 0-4 | Five equal episode-time bins |
-| 5-10 | Model gravity/Coriolis/dynamics torque for joints 0-5 |
-| 11-16 | Joint angles measured from the neutral reset |
-| 17-22 | Joint angular speeds |
-| 23-25 | World XYZ vector from the club-face center to the ball |
-
-The time rows allow ProPS to discover an open-loop sequence. Joint and
-club-to-ball rows allow it to build feedback and cross-joint coordination.
-Every matrix entry is editable, so an observation from any row can influence
-any of the six joint torques.
-
-The warmup matrix is deliberately not a golf solution. It contains only:
-
-- diagonal model-dynamics compensation;
-- modest diagonal velocity damping; and
-- zero positioning, orientation, and swing weights.
-
-It therefore holds the universal pose and does not hit the ball. This gives
-the LLM a numerically stable starting controller while leaving all golf
-behavior to be learned from reward. Factorization remains disabled.
+No joint angle, joint velocity, dynamics, ball position, or club-to-ball value
+is provided to the policy. MuJoCo uses physical state internally for actuator
+simulation, reward, and diagnostics, just as a physical UR5 controller uses
+encoders internally to execute a relative position command. The starting zero
+matrix simply holds the reset pose and is intentionally not a golf solution.
 
 ## Reward
 
@@ -92,29 +79,21 @@ Terminal shot quality has a maximum of 140 points:
 +30                              sunk ball
 ```
 
-After a hit, the episode terminates once translational ball speed remains at
-or below 0.03 m/s for 0.5 seconds. The distance term therefore uses the
-resting result when the ball settles before the five-second timeout.
-
 Incremental terms are:
 
 ```text
 +8 x best-distance reduction / initial club distance (maximum +8)
--0.20 x squared normalized action changes
--0.005 x squared normalized torque each controller step
+-0.20 x squared normalized row-to-row angle change
+-0.02 x squared normalized commanded movement
 -20 per newly colliding unwanted geometry pair
 -50 per second of sustained unwanted collision (total collision cap: -250)
 ```
 
-The approach term is intentionally small. It gives feedback before the first
-successful hit without overpowering hit quality or final ball outcome. The
-collision cap is larger than the entire 140-point terminal shot reward, so a
-collision-heavy trajectory cannot beat a clean shot. Unwanted contacts include
-robot-ground, robot-pedestal, club-ground, club-pedestal, cup, and robot
-self-collisions. The intended club-head/ball contact and ordinary ball-ground
-contact are excluded. `info["active_collision_pairs"]` and
-`info["collision_pair_events"]` identify the exact geometries involved. The
-complete breakdown is available in `info["reward_components"]`.
+The approach term is deliberately small. Unwanted robot-ground,
+robot-pedestal, club-ground, club-pedestal, cup, and self-collisions are heavily
+penalized. Club-head/ball and ordinary ball-ground contact are excluded.
+Collision geometry names and the complete reward breakdown are returned in the
+Gymnasium `info` mapping.
 
 ## Running
 
@@ -127,11 +106,11 @@ python build_golf_scene.py
 python -m unittest test_golf_rl.py
 ```
 
-Preview the neutral stabilizing baseline:
+Run or record the zero-schedule baseline:
 
 ```powershell
 python run_golf.py --headless
-python run_golf.py --video neutral_preview.mp4
+python run_golf.py --video folded_preview.mp4
 ```
 
 Run regular ProPS through the shared runner:
@@ -146,47 +125,14 @@ Run three independent sequential tests:
 python run_three_golf_tests.py
 ```
 
-The script reads `num_episodes`, `seed`, `llm_model_name`, `logdir`, and all
-other training settings directly from `golf_props.yaml`. With the current
-YAML, it runs 250 episodes per test with seeds 42, 43, and 44. If the YAML
-contains:
-
-```yaml
-logdir: logs/golf_props_num_optim
-```
-
-the three result directories are:
-
-```text
-..\props-factorization\logs\golf_props_num_optim\
-..\props-factorization\logs\golf_props_num_optim_1\
-..\props-factorization\logs\golf_props_num_optim_2\
-```
-
-Existing logs are never overwritten. If any of those directories already
-exist, the script automatically advances to the first unused consecutive
-sequence. A sibling batch-manifest JSON is updated after every test, including
-failure or interruption status. Change episode count, model, base seed, or log
-name in the YAML; the only script-level setting is the number of repetitions:
-
-```powershell
-python run_three_golf_tests.py --runs 3
-```
-
-Replay a learned matrix:
+The batch script reads episode count, model, seed, and base log path from
+`props-factorization/configs/golf/golf_props.yaml`. It appends `_1`, `_2`, and
+so on to avoid overwriting existing logs. Replay a learned matrix with:
 
 ```powershell
 python run_golf.py --matrix path\to\best_matrix.json --video learned_shot.mp4
 ```
 
-The golf configuration is
-`props-factorization/configs/golf/golf_props.yaml`. Each shared-runner episode
-writes the reward graph and full `26 x 6` heatmap. New best policies receive a
-video, and the run root receives an animated heatmap GIF.
-
-Run the shared integration test from `props-factorization`:
-
-```powershell
-cd ..\props-factorization
-python -m unittest test_golf_props_integration.py
-```
+Every shared-runner episode stores its reward graph and `10 x 5` matrix
+heatmap. Each new best policy also gets a video, and the run root gets an
+animated heatmap GIF.

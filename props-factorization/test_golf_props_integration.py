@@ -48,17 +48,18 @@ class GolfPropsIntegrationTests(unittest.TestCase):
         self.assertEqual(config["task"], "cont_space_llm_num_optim")
         self.assertFalse(config["use_factorized_policy"])
         self.assertEqual(config["llm_si_template_name"], "num_optim.j2")
+        self.assertEqual(config["max_traj_length"], 500)
         with gym.make(config["gym_env_name"]) as env:
             self.assertEqual(env.observation_space.shape, (config["dim_states"],))
             self.assertEqual(env.action_space.shape, (config["dim_actions"],))
         matrix = np.asarray(config["initial_matrix"], dtype=float)
-        self.assertEqual(matrix.shape, (26, 6))
+        self.assertEqual(matrix.shape, (10, 5))
 
         values = matrix.reshape(-1).copy()
         values[5] += 0.1  # ProPS rejects an exact repeat of the warmup matrix.
         reply = ", ".join(
             f"params[{index}]: {value}" for index, value in enumerate(values)
-        ) + "\nExplore a small phase-zero joint5 torque."
+        ) + "\nExplore a small second-one relative rotation for joint1."
 
         with tempfile.TemporaryDirectory() as folder:
             config["logdir"] = folder
@@ -82,8 +83,8 @@ class GolfPropsIntegrationTests(unittest.TestCase):
             self.assertIn("Iteration, CPU Time, API Time", (root / "overall_log.txt").read_text())
             prompt_log = (episode / "parameters_reasoning.txt").read_text()
             self.assertIn("MAX_STEPS (1)", prompt_log)
-            self.assertIn("[-50.0, 50.0]", prompt_log)
-            self.assertIn("six action columns", prompt_log)
+            self.assertIn("[-0.75, 0.75]", prompt_log)
+            self.assertIn("10-by-5 open-loop schedule", prompt_log)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""Run the six-joint golf task through the shared ProPS Gymnasium workflow.
+"""Run the five-joint angle-schedule task through the ProPS workflow.
 
 The older standalone rollout helpers remain importable for analysis, while
 the CLI uses the same YAML configuration, agent, and log layout as other ProPS
@@ -134,28 +134,30 @@ def propose_matrix(client, model: str, history: list[dict]) -> np.ndarray:
     best = max(history, key=lambda entry: entry["reward"])
     rows, columns = DEFAULT_MATRIX.shape
     system = (
-        "You optimize a numeric linear policy for a deterministic six-joint "
+        "You optimize a numeric open-loop schedule for a deterministic UR5 "
         "MuJoCo golf task. This is regular ProPS: do not factorize the matrix. "
         f"Return only JSON {{'matrix': ...}} with exactly {rows} rows and "
-        f"{columns} finite numbers per row. Action = state @ matrix, with "
-        "six columns ordered joint0 through joint5 torque. Joints 0-2 clip at "
-        "+/-150 N m and joints 3-5 at +/-28 N m. Every reset uses the same "
-        "neutral all-zero joint pose. No address pose, inverse kinematics, "
-        "chosen swing joint, or swing trajectory is provided. The rows contain "
-        "five generic episode-time bins, six model-dynamics values, six joint "
-        "angles, six joint speeds, and the XYZ club-face-to-ball displacement. "
+        f"{columns} finite numbers per row. Rows 0-9 are consecutive one-second "
+        "intervals of the fixed ten-second episode. Columns are relative joint "
+        "rotations in radians for joints 1 through 5. Joint0 is the fixed base "
+        "and has no column. Each cell clips to +/-0.75 rad. The environment "
+        "ramps position targets at a fixed 0.75 rad/s; you cannot edit velocity, "
+        "torque, gains, or sensor feedback. Every reset uses the same folded "
+        "pose facing the ball. No address pose, inverse kinematics, chosen swing "
+        "joint, or swing trajectory is provided. The policy receives only the "
+        "active time row: no joint state, ball position, club-to-ball vector, "
+        "camera state, or other sensor input. "
         "The 30-point strike reward is split into +10 contact, up to +10 "
         "launch speed, and up to +10 launch direction toward the cup. Reward "
         "also gives up to +40 for face-center impact, "
         "up to +40 for low final cup distance, +30 for a sink, and only a very "
-        "small capped approach signal. It subtracts action slew, sustained "
-        "effort, and very large event/time-based penalties for every robot or "
+        "small capped approach signal. It subtracts abrupt row-to-row changes, "
+        "unnecessary movement, and very large event/time-based penalties for every robot or "
         "club collision other than the intended club-head/ball contact. The "
         "rollout reports the exact colliding geometry pairs. Final distance is "
-        "measured after the ball settles when possible. The initial policy "
-        "only compensates dynamics and damps "
-        "velocity; discover positioning, face orientation, and swing behavior "
-        "by editing the complete matrix."
+        "measured after the ball settles when possible. The initial schedule "
+        "holds the reset pose; discover positioning, face orientation, and "
+        "swing behavior by editing the complete matrix."
     )
     context = {
         "feature_names_in_row_order": FEATURE_NAMES,
@@ -242,9 +244,10 @@ def plot_policy_heatmap(matrix: np.ndarray, output_dir: Path,
     axis.set_xticks(range(len(ACTION_NAMES)), ACTION_NAMES, rotation=15,
                     ha="right")
     axis.set_yticks(range(len(FEATURE_NAMES)), FEATURE_NAMES)
-    axis.set(xlabel="Action column", ylabel="State-feature row",
-             title=f"Regular ProPS policy matrix - episode {episode}")
-    fig.colorbar(image, ax=axis, label="Weight value")
+    axis.set(xlabel="Movable joint (relative rotation, rad)",
+             ylabel="Episode time interval",
+             title=f"Joint rotation schedule - episode {episode}")
+    fig.colorbar(image, ax=axis, label="Relative rotation (rad)")
     fig.tight_layout()
     path = output_dir / f"policy_heatmap_ep{episode:03d}.png"
     fig.savefig(path, dpi=150, bbox_inches="tight")
@@ -270,7 +273,7 @@ def _save_run_files(history: list[dict], output_dir: Path) -> None:
 
 
 def train(iterations: int, initial_matrix=DEFAULT_MATRIX, *, model: str | None = None,
-          output_dir: Path | None = None, client=None, duration_s: float = 5.0,
+          output_dir: Path | None = None, client=None, duration_s: float = 10.0,
           record_video: bool = False, record_best_video: bool = True,
           camera: str = "overview", create_plots: bool = True) -> list[dict]:
     """Evaluate a baseline plus ``iterations`` LLM revisions."""
@@ -332,7 +335,7 @@ def train(iterations: int, initial_matrix=DEFAULT_MATRIX, *, model: str | None =
                 f"hit={result['ball_hit']} centrality={result['impact_centrality']:.3f} "
                 f"distance={result['distance_to_hole_m']:.3f}m "
                 f"jerk={components['smoothness_penalty']:.3f} "
-                f"effort={components['effort_penalty']:.3f} "
+                f"movement={components['movement_penalty']:.3f} "
                 f"collision={components['collision_penalty']:.3f}", flush=True
             )
             if output_dir is not None:
@@ -353,7 +356,7 @@ def main() -> None:
     parser.add_argument("--iterations", "--episodes", type=int,
                         help="number of ProPS LLM training episodes (default: config value)")
     parser.add_argument("--matrix", type=Path,
-                        help="JSON file with a 26x6 'matrix' field for warmup")
+                        help="JSON file with a 10x5 'matrix' field for warmup")
     parser.add_argument("--model", default=os.environ.get("OPENAI_MODEL"))
     parser.add_argument("--output-dir", type=Path)
     args = parser.parse_args()

@@ -5,6 +5,7 @@ still be used on its own.  Run this file after changing ur5_arm_only.xml.
 """
 
 from pathlib import Path
+import math
 import xml.etree.ElementTree as ET
 
 
@@ -33,12 +34,20 @@ HOLE_DISTANCE = 1.045
 HOLE_WIDTH = 0.110
 
 ARM_BASE_Z = PEDESTAL_BASE_HEIGHT + PEDESTAL_COLUMN_HEIGHT
-# This is a simple task layout, not an inverse-kinematic solution. The robot
-# starts from the same neutral all-zero joint state beside the ball. ProPS
-# must discover both a useful pose and a swing through its policy matrix.
+# This is a fixed, repeatable folded pose matching the requested side profile:
+# the shoulder link rises toward the ball, the forearm is approximately
+# horizontal, and the connector/club continues outward. Joint0 faces the ball
+# and is locked; the five remaining joints are scheduled by ProPS.
 ROBOT_X = 0.0
 ROBOT_Y = -0.55
-UNIVERSAL_RESET_JOINTS = [0.0] * 6
+UNIVERSAL_RESET_JOINTS = [
+    0.0,
+    -0.90,
+    0.70 - math.pi,
+    math.pi / 2,
+    math.pi / 2,
+    0.0,
+]
 
 
 def sub(parent, tag, **attributes):
@@ -159,17 +168,36 @@ def build():
     sub(world, "camera", name="swing", pos="-0.85 0.65 1.15",
         xyaxes="-0.707 -0.707 0 0.315 -0.315 0.894", fovy="70")
 
-    # All six joints remain free and torque controlled. No address or swing
-    # keyframe is supplied to the controller.
+    # Joint0 is the base rotation and remains fixed facing the ball. The five
+    # other joints use position servos. The policy supplies relative-angle
+    # goals; the Gymnasium environment advances these goals at a fixed speed.
     actuators = root.find("actuator")
     actuators.clear()
-    for index in range(6):
-        sub(actuators, "motor", name=f"joint{index}_torque",
-            joint=f"joint{index}", gear="1")
+    efforts = (150.0, 150.0, 28.0, 28.0, 28.0)
+    # Stiff servos model the UR controller tracking a position command. Their
+    # gains are environment constants, never matrix parameters. Force remains
+    # capped at the URDF joint effort limits.
+    gains = ((1000.0, 100.0), (1000.0, 100.0), (300.0, 30.0),
+             (300.0, 30.0), (300.0, 30.0))
+    for controlled, index in enumerate(range(1, 6)):
+        effort = efforts[controlled]
+        kp, kv = gains[controlled]
+        sub(actuators, "position", name=f"joint{index}_position",
+            joint=f"joint{index}", kp=kp, kv=kv,
+            forcelimited="true", forcerange=f"{-effort} {effort}")
+
+    equality = root.find("equality")
+    if equality is None:
+        equality = ET.Element("equality")
+        root.insert(list(root).index(actuators), equality)
+    else:
+        equality.clear()
+    sub(equality, "joint", name="fixed_base_joint", joint1="joint0",
+        polycoef=f"{UNIVERSAL_RESET_JOINTS[0]} 0 0 0 0")
 
     keyframe = sub(root, "keyframe")
     ball_qpos = [0, 0, BALL_RADIUS, 1, 0, 0, 0]
-    ctrl = [0] * 6
+    ctrl = UNIVERSAL_RESET_JOINTS[1:]
     sub(keyframe, "key", name="universal",
         qpos=" ".join(f"{v:.9f}" for v in UNIVERSAL_RESET_JOINTS + ball_qpos),
         ctrl=" ".join(f"{v:.9f}" for v in ctrl))

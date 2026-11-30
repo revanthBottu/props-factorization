@@ -52,7 +52,7 @@ PAGE = """<!doctype html>
     <span>Time: <strong id="time">0.00 s</strong></span>
     <span>Distance to hole: <strong id="distance">1.045 m</strong></span>
     <span>Club-to-ball: <strong id="club">0.000 m</strong></span>
-    <span>Max joint torque: <strong id="torque">0.0 N m</strong></span>
+    <span>Max target angle: <strong id="target">0.0 rad</strong></span>
     <span>Club contact: <strong id="hit">No</strong></span>
     <span>Ball sunk: <strong id="sunk">No</strong></span>
   </div>
@@ -70,8 +70,8 @@ PAGE = """<!doctype html>
       observation.distance_to_hole_m.toFixed(3) + ' m';
     document.getElementById('club').textContent =
       observation.club_head_distance_to_ball_m.toFixed(3) + ' m';
-    document.getElementById('torque').textContent =
-      Math.max(...observation.action_torques_nm.map(Math.abs)).toFixed(2) + ' N m';
+    document.getElementById('target').textContent =
+      Math.max(...observation.joint_position_targets_rad.map(Math.abs)).toFixed(2) + ' rad';
     document.getElementById('hit').textContent = observation.ball_hit ? 'Yes' : 'No';
     document.getElementById('sunk').textContent = observation.ball_sunk ? 'Yes' : 'No';
   }

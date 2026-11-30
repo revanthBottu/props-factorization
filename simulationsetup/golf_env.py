@@ -1,4 +1,4 @@
-"""MuJoCo golf simulation with all six UR5 joints torque controlled."""
+"""MuJoCo golf simulation with a fixed base and five position-controlled joints."""
 
 from __future__ import annotations
 
@@ -13,7 +13,8 @@ import numpy as np
 SCENE = Path(__file__).resolve().parent / "golf_scene.xml"
 HOLE_XY = (1.045, 0.0)
 BALL_RADIUS_M = 0.021335
-ACTION_JOINT_NAMES = tuple(f"joint{index}" for index in range(6))
+ALL_JOINT_NAMES = tuple(f"joint{index}" for index in range(6))
+ACTION_JOINT_NAMES = tuple(f"joint{index}" for index in range(1, 6))
 TARGET_DIRECTION_XY = np.array(HOLE_XY, dtype=np.float64)
 TARGET_DIRECTION_XY /= np.linalg.norm(TARGET_DIRECTION_XY)
 
@@ -25,11 +26,11 @@ MAX_FACE_OFFSET_M = math.hypot(HEAD_HALF_LENGTH_M, HEAD_HALF_HEIGHT_M)
 
 
 class GolfEnvironment:
-    """Accept six joint torques and expose deterministic shot diagnostics.
+    """Accept five joint-position targets and expose shot diagnostics.
 
-    Reset always restores the exact same neutral robot and ball state. No
-    target pose, swing joint, or valid-strike trajectory is built into the
-    environment; the policy controls every joint directly.
+    Joint0 is fixed facing the ball. Reset restores the same folded pose; the
+    other five joints are driven by position servos. No target golf trajectory
+    is built into the environment.
     """
 
     def __init__(self, scene_path=SCENE):
@@ -153,10 +154,10 @@ class GolfEnvironment:
             self.min_club_head_distance_m, club_head_distance
         )
         joint_angles = np.array([
-            float(self.data.joint(name).qpos[0]) for name in ACTION_JOINT_NAMES
+            float(self.data.joint(name).qpos[0]) for name in ALL_JOINT_NAMES
         ])
         joint_speeds = np.array([
-            float(self.data.joint(name).qvel[0]) for name in ACTION_JOINT_NAMES
+            float(self.data.joint(name).qvel[0]) for name in ALL_JOINT_NAMES
         ])
         ball_velocity = np.asarray(
             self.data.joint("ball_freejoint").qvel[:3], dtype=np.float64
@@ -171,7 +172,12 @@ class GolfEnvironment:
             "club_to_ball_vector_m": tuple(float(value) for value in club_to_ball),
             "joint_angles_rad": tuple(float(value) for value in joint_angles),
             "joint_speeds_rad_s": tuple(float(value) for value in joint_speeds),
-            "action_torques_nm": tuple(float(value) for value in self.data.ctrl),
+            "controlled_joint_angles_rad": tuple(
+                float(self.data.joint(name).qpos[0]) for name in ACTION_JOINT_NAMES
+            ),
+            "joint_position_targets_rad": tuple(
+                float(value) for value in self.data.ctrl
+            ),
             "ball_hit": self.hit,
             "impact_offset_m": self.impact_offset_m,
             "impact_centrality": self.impact_centrality,
@@ -187,16 +193,23 @@ class GolfEnvironment:
             "ball_sunk": distance < 0.045 and float(ball[2]) < -0.02,
         }
 
-    def step(self, torques_nm: Sequence[float], substeps: int = 1):
-        torques = np.asarray(torques_nm, dtype=np.float64)
-        if torques.shape != (6,) or not np.all(np.isfinite(torques)):
+    def step(self, joint_targets_rad: Sequence[float], substeps: int = 1):
+        targets = np.asarray(joint_targets_rad, dtype=np.float64)
+        if targets.shape != (5,) or not np.all(np.isfinite(targets)):
             raise ValueError(
-                "torques_nm must contain one finite torque for each of six joints"
+                "joint_targets_rad must contain one finite target for joints 1-5"
             )
         if not isinstance(substeps, int) or substeps < 1:
             raise ValueError("substeps must be a positive integer")
-        self.data.ctrl[:] = torques
+        self.data.ctrl[:] = targets
         for _ in range(substeps):
+            # A physical UR position controller compensates its own modeled
+            # gravity/Coriolis load. Reproduce that low-level behavior here;
+            # it is fixed environment logic and is not exposed to ProPS.
+            self.data.qfrc_applied[:] = 0.0
+            for name in ACTION_JOINT_NAMES:
+                dof = int(self.model.joint(name).dofadr[0])
+                self.data.qfrc_applied[dof] = self.data.qfrc_bias[dof]
             mujoco.mj_step(self.model, self.data)
             self._record_contacts()
             self._update_ball_motion()

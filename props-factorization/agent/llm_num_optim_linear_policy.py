@@ -76,6 +76,8 @@ class LLMNumOptimAgent:
         elite_buffer_size: int = 5,
         reward_clip_floor: float = None,
         seed: int = None,
+        matrix_row_labels=None,
+        matrix_column_labels=None,
     ):
         self.start_time = time.process_time()
         self.api_call_time = 0
@@ -83,6 +85,14 @@ class LLMNumOptimAgent:
         self.total_episodes = 0
         self.dim_action = dim_action
         self.dim_state = dim_state
+        self.matrix_row_labels = matrix_row_labels
+        self.matrix_column_labels = matrix_column_labels
+        if (matrix_row_labels is not None
+                and len(matrix_row_labels) != dim_state):
+            raise ValueError("matrix_row_labels must match dim_state")
+        if (matrix_column_labels is not None
+                and len(matrix_column_labels) != dim_action):
+            raise ValueError("matrix_column_labels must match dim_action")
         self.bias = bias
         self.optimum = optimum
         self.search_step_size = search_step_size
@@ -2402,19 +2412,32 @@ class LLMNumOptimAgent:
         weight_matrix = self.policy.weight
         
         # Create heatmap
+        task_schedule = (
+            self.matrix_row_labels is not None
+            or self.matrix_column_labels is not None
+        )
         sns.heatmap(
             weight_matrix,
             annot=True,
             fmt='.2f',
             cmap='viridis',
-            cbar_kws={'label': 'Weight Value'},
+            xticklabels=(self.matrix_column_labels
+                         if self.matrix_column_labels is not None else 'auto'),
+            yticklabels=(self.matrix_row_labels
+                         if self.matrix_row_labels is not None else 'auto'),
+            cbar_kws={'label': ('Relative Rotation (rad)'
+                                if task_schedule else 'Weight Value')},
             linewidths=0.5,
             linecolor='gray'
         )
         
-        plt.xlabel('Action Dimension', fontsize=12)
-        plt.ylabel('State Dimension', fontsize=12)
-        plt.title(f'Policy Weight Matrix - Episode {self.training_episodes}', fontsize=14)
+        plt.xlabel(('Movable Joint' if task_schedule else 'Action Dimension'), fontsize=12)
+        plt.ylabel(('Episode Time Interval' if task_schedule else 'State Dimension'), fontsize=12)
+        plt.title(
+            ('Joint Rotation Schedule' if task_schedule else 'Policy Weight Matrix')
+            + f' - Episode {self.training_episodes}',
+            fontsize=14,
+        )
         
         plot_filename = f"{logdir}/policy_heatmap_ep{self.training_episodes}.png"
         plt.savefig(plot_filename, dpi=150, bbox_inches='tight')

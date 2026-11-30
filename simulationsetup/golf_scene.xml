@@ -123,15 +123,17 @@
     <camera name="impact" pos="-0.6 0.75 0.45" xyaxes="-0.781 -0.625 0 0.239 -0.299 0.921" fovy="45" />
     <camera name="swing" pos="-0.85 0.65 1.15" xyaxes="-0.707 -0.707 0 0.315 -0.315 0.894" fovy="70" />
   </worldbody>
+  <equality>
+    <joint name="fixed_base_joint" joint1="joint0" polycoef="0.0 0 0 0 0" />
+  </equality>
   <actuator>
-    <motor name="joint0_torque" joint="joint0" gear="1" />
-    <motor name="joint1_torque" joint="joint1" gear="1" />
-    <motor name="joint2_torque" joint="joint2" gear="1" />
-    <motor name="joint3_torque" joint="joint3" gear="1" />
-    <motor name="joint4_torque" joint="joint4" gear="1" />
-    <motor name="joint5_torque" joint="joint5" gear="1" />
+    <position name="joint1_position" joint="joint1" kp="1000.0" kv="100.0" forcelimited="true" forcerange="-150.0 150.0" />
+    <position name="joint2_position" joint="joint2" kp="1000.0" kv="100.0" forcelimited="true" forcerange="-150.0 150.0" />
+    <position name="joint3_position" joint="joint3" kp="300.0" kv="30.0" forcelimited="true" forcerange="-28.0 28.0" />
+    <position name="joint4_position" joint="joint4" kp="300.0" kv="30.0" forcelimited="true" forcerange="-28.0 28.0" />
+    <position name="joint5_position" joint="joint5" kp="300.0" kv="30.0" forcelimited="true" forcerange="-28.0 28.0" />
   </actuator>
   <keyframe>
-    <key name="universal" qpos="0.000000000 0.000000000 0.000000000 0.000000000 0.000000000 0.000000000 0.000000000 0.000000000 0.021335000 1.000000000 0.000000000 0.000000000 0.000000000" ctrl="0.000000000 0.000000000 0.000000000 0.000000000 0.000000000 0.000000000" />
+    <key name="universal" qpos="0.000000000 -0.900000000 -2.441592654 1.570796327 1.570796327 0.000000000 0.000000000 0.000000000 0.021335000 1.000000000 0.000000000 0.000000000 0.000000000" ctrl="-0.900000000 -2.441592654 1.570796327 1.570796327 0.000000000" />
   </keyframe>
 </mujoco>

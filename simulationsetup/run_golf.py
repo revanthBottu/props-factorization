@@ -1,6 +1,6 @@
-"""Preview or record a matrix-controlled six-joint golf episode.
+"""Preview or record a matrix-controlled five-joint golf episode.
 
-The default matrix only stabilizes the neutral reset pose. Pass a learned
+The default matrix holds the folded reset pose. Pass a learned
 ``best_matrix.json`` with ``--matrix`` to replay behavior discovered by ProPS.
 """
 
@@ -37,7 +37,7 @@ def _print_result(result):
           f"{result['closest_club_head_distance_m']:.3f} m")
 
 
-def run(headless=False, duration=5.0, video_path=None, viewer_mode="auto",
+def run(headless=False, duration=10.0, video_path=None, viewer_mode="auto",
         host="127.0.0.1", port=8765, matrix_path=None):
     has_display = os.name == "nt" or bool(
         os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
@@ -116,9 +116,10 @@ if __name__ == "__main__":
                         default="auto")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--duration", type=float, default=5.0)
+    parser.add_argument("--duration", type=float, default=10.0,
+                        help="episode duration (fixed at 10 seconds)")
     args = parser.parse_args()
-    if args.duration <= 0:
-        parser.error("--duration must be positive")
+    if args.duration != 10.0:
+        parser.error("--duration is fixed at 10 seconds for this task")
     run(args.headless, args.duration, args.video, args.viewer,
         args.host, args.port, args.matrix)
